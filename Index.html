@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Smash the Bugs</title>
+  <style>
+    :root { --pad: 14px; }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; background:#0b1220; color:#eef2ff; }
+    .wrap { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+    header, footer { padding: var(--pad); }
+    header { display:flex; align-items:center; justify-content:space-between; gap: 10px; flex-wrap: wrap; }
+    .stats { display:flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .pill { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.12); padding: 8px 10px; border-radius: 999px; font-weight: 700; }
+    .controls { display:flex; gap: 8px; align-items:center; flex-wrap: wrap; }
+    button {
+      appearance: none; border: 0; border-radius: 12px; padding: 10px 12px;
+      background: #4f46e5; color: white; font-weight: 800; cursor: pointer;
+      touch-action: manipulation;
+    }
+    button.secondary { background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.16); }
+    button:active { transform: scale(.98); }
+    select {
+      border-radius: 12px; padding: 10px 12px;
+      background: rgba(255,255,255,.10);
+      color: #eef2ff;
+      border: 1px solid rgba(255,255,255,.16);
+      font-weight: 700;
+      outline: none;
+    }
+    #arena {
+      position: relative;
+      margin: 0 var(--pad) var(--pad);
+      border-radius: 18px;
+      background: radial-gradient(1200px 600px at 30% 10%, rgba(79,70,229,.35), transparent 60%),
+                  radial-gradient(900px 500px at 80% 80%, rgba(34,197,94,.25), transparent 55%),
+                  rgba(255,255,255,.06);
+      border: 1px solid rgba(255,255,255,.14);
+      overflow: hidden;
+      min-height: 55vh;
+      touch-action: manipulation;
+    }
+    .hint { opacity:.9; font-size: 14px; padding: 10px 12px; line-height: 1.35; }
+    .bug {
+      position: absolute;
+      width: 56px; height: 56px;
+      border-radius: 50%;
+      display: grid; place-items: center;
+      background: rgba(255,255,255,.10);
+      border: 1px solid rgba(255,255,255,.18);
+      backdrop-filter: blur(6px);
+      font-size: 26px;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      transform: translate(-50%, -50%);
+      transition: transform .08s ease, filter .12s ease;
+    }
+    .bug:active { transform: translate(-50%, -50%) scale(.92); }
+
+    /* Golden bug styling */
+    .bug.golden {
+      background: rgba(255, 215, 0, .18);
+      border: 1px solid rgba(255, 215, 0, .35);
+      box-shadow: 0 0 18px rgba(255, 215, 0, .22);
+      filter: saturate(1.15);
+    }
+
+    .splat {
+      position: absolute;
+      width: 72px; height: 72px;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      animation: pop .35s ease-out forwards;
+      border: 1px solid rgba(255,255,255,.10);
+    }
+    .splat.red {
+      background: radial-gradient(circle at 30% 30%, rgba(255,0,0,.55), rgba(255,0,0,.16) 55%, transparent 72%);
+    }
+    .splat.gold {
+      background: radial-gradient(circle at 30% 30%, rgba(255,215,0,.65), rgba(255,215,0,.18) 55%, transparent 72%);
+    }
+    @keyframes pop {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(.5); }
+      20% { opacity: 1; }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(1.2); }
+    }
+
+    footer { display:flex; justify-content:space-between; gap: 10px; flex-wrap: wrap; }
+    .small { font-size: 12px; opacity: .78; }
+    .muted { opacity: .85; font-weight: 650; }
+
+    /* Toast */
+    .toast {
+      position: absolute;
+      left: 50%;
+      top: 12px;
+      transform: translateX(-50%);
+      background: rgba(0,0,0,.40);
+      border: 1px solid rgba(255,255,255,.14);
+      color: #fff;
+      padding: 8px 10px;
+      border-radius: 12px;
+      font-weight: 800;
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .2s ease, transform .2s ease;
+      backdrop-filter: blur(6px);
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(2px); }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <header>
+      <div class="stats">
+        <div class="pill">Score: <span id="score">0</span></div>
+        <div class="pill">Time: <span id="time">30</span>s</div>
+        <div class="pill">Lives: <span id="lives">3</span></div>
+        <div class="pill">Missed: <span id="missed">0</span></div>
+        <div class="pill">Best: <span id="best">0</span></div>
+      </div>
+
+      <div class="controls">
+        <select id="difficulty" aria-label="difficulty">
+          <option value="easy">Easy</option>
+          <option value="medium" selected>Medium</option>
+          <option value="hard">Hard</option>
+        </select>
+        <button id="soundBtn" class="secondary" type="button">Sound: On</button>
+        <button id="startBtn" type="button">Start</button>
+      </div>
+    </header>
+
+    <div id="arena" aria-label="game area">
+      <div class="toast" id="toast"></div>
+      <div class="hint" id="hint">
+        Tap bugs 🪲 to smash. Golden bugs ✨ are worth <b>5</b>. Miss too many and you lose lives.
+        <br/><span class="muted">Tip:</span> Tap “Sound” to mute. Difficulty changes spawn speed + bug lifetime.
+      </div>
+    </div>
+
+    <footer>
+      <div class="small">Mobile-friendly. Add to Home Screen for quick access.</div>
+      <div class="small">Made for tapping. No ads. Just bugs.</div>
+    </footer>
+  </div>
+
+<script>
+(() => {
+  const arena = document.getElementById("arena");
+  const scoreEl = document.getElementById("score");
+  const timeEl  = document.getElementById("time");
+  const livesEl = document.getElementById("lives");
+  const missedEl= document.getElementById("missed");
+  const bestEl  = document.getElementById("best");
+  const startBtn= document.getElementById("startBtn");
+  const hint    = document.getElementById("hint");
+  const diffSel = document.getElementById("difficulty");
+  const soundBtn= document.getElementById("soundBtn");
+  const toast   = document.getElementById("toast");
+
+  const BUG_EMOJIS = ["🪲","🪳","🐞","🦟"];
+  const GOLD_EMOJI = "✨";
+  const bestKey = "smashbugs_best_v2";
+
+  // Game state
+  let score = 0;
+  let timeLeft = 30;
+  let lives = 3;
+  let missed = 0;
+  let running = false;
+
+  // timers
+  let spawnTimer = null;
+  let tickTimer = null;
+
+  // audio
+  let audioOn = true;
+  let audioCtx = null;
+
+  // difficulty tuning
+  const DIFF = {
+    easy:   { spawnMin: 260, spawnMax: 420, lifeMin: 900,  lifeMax: 1500, goldenChance: 0.10, missToLoseLife: 6 },
+    medium: { spawnMin: 170, spawnMax: 320, lifeMin: 700,  lifeMax: 1200, goldenChance: 0.12, missToLoseLife: 5 },
+    hard:   { spawnMin: 110, spawnMax: 220, lifeMin: 520,  lifeMax: 950,  goldenChance: 0.14, missToLoseLife: 4 },
+  };
+
+  // Load best
+  bestEl.textContent = String(Number(localStorage.getItem(bestKey) || 0));
+
+  function rand(min, max) { return Math.random() * (max - min) + min; }
+
+  function toastMsg(msg) {
+    toast.textContent = msg;
+    toast.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => toast.classList.remove("show"), 800);
+  }
+
+  function ensureAudio() {
+    if (!audioOn) return null;
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    return audioCtx;
+  }
+
+  function beep({ freq = 440, duration = 0.06, type = "sine", gain = 0.06 } = {}) {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.value = freq;
+    g.gain.value = gain;
+    o.connect(g);
+    g.connect(ctx.destination);
+    o.start();
+    o.stop(ctx.currentTime + duration);
+  }
+
+  function vibrate(pattern) {
+    if (navigator.vibrate) navigator.vibrate(pattern);
+  }
+
+  function clearArena() {
+    arena.querySelectorAll(".bug, .splat").forEach(n => n.remove());
+  }
+
+  function makeSplat(x, y, kind) {
+    const s = document.createElement("div");
+    s.className = "splat " + (kind === "gold" ? "gold" : "red");
+    s.style.left = x + "px";
+    s.style.top  = y + "px";
+    arena.appendChild(s);
+    setTimeout(() => s.remove(), 420);
+  }
+
+  function updateHUD() {
+    scoreEl.textContent = score;
+    timeEl.textContent = timeLeft;
+    livesEl.textContent = lives;
+    missedEl.textContent = missed;
+  }
+
+  function endGame(reason = "") {
+    running = false;
+    clearTimeout(spawnTimer);
+    clearInterval(tickTimer);
+
+    // Update best
+    const best = Number(localStorage.getItem(bestKey) || 0);
+    if (score > best) {
+      localStorage.setItem(bestKey, String(score));
+      bestEl.textContent = String(score);
+      toastMsg("New Best! 🏆 " + score);
+    }
+
+    hint.style.display = "block";
+    hint.innerHTML = `Game over${reason ? " — " + reason : ""}. Final score: <b>${score}</b>.<br/>Tap Start to play again.`;
+    startBtn.textContent = "Restart";
+
+    // small "end" sound
+    beep({ freq: 220, duration: 0.12, type: "triangle", gain: 0.05 });
+    vibrate([40, 30, 40]);
+  }
+
+  function loseLifeIfNeeded(cfg) {
+    const threshold = cfg.missToLoseLife;
+    if (missed > 0 && missed % threshold === 0) {
+      lives -= 1;
+      toastMsg("Life lost! 💔");
+      beep({ freq: 180, duration: 0.08, type: "square", gain: 0.05 });
+      vibrate([60, 30, 60]);
+      if (lives <= 0) endGame("out of lives");
+    }
+  }
+
+  function spawnBug() {
+    if (!running) return;
+
+    const cfg = DIFF[diffSel.value] || DIFF.medium;
+    const rect = arena.getBoundingClientRect();
+    const padding = 40;
+
+    const x = rand(padding, rect.width - padding);
+    const y = rand(padding + 30, rect.height - padding);
+
+    const isGolden = Math.random() < cfg.goldenChance;
+
+    const bug = document.createElement("div");
+    bug.className = "bug" + (isGolden ? " golden" : "");
+    bug.textContent = isGolden ? GOLD_EMOJI : BUG_EMOJIS[Math.floor(Math.random() * BUG_EMOJIS.length)];
+    bug.style.left = x + "px";
+    bug.style.top  = y + "px";
+
+    const life = rand(cfg.lifeMin, cfg.lifeMax);
+
+    // Auto-despawn (counts as miss)
+    const despawn = setTimeout(() => {
+      if (!bug.isConnected) return;
+      bug.remove();
+      if (!running) return;
+
+      missed += 1;
+      updateHUD();
+      loseLifeIfNeeded(cfg);
+
+      // miss feedback
+      beep({ freq: 260, duration: 0.03, type: "sine", gain: 0.03 });
+    }, life);
+
+    bug.addEventListener("pointerdown", (e) => {
+      if (!running) return;
+      e.preventDefault();
+
+      clearTimeout(despawn);
+
+      const points = isGolden ? 5 : 1;
+      score += points;
+      updateHUD();
+
+      makeSplat(x, y, isGolden ? "gold" : "red");
+      bug.remove();
+
+      // smash feedback
+      if (isGolden) {
+        toastMsg("+5 ✨");
+        beep({ freq: 740, duration: 0.05, type: "triangle", gain: 0.06 });
+        beep({ freq: 980, duration: 0.06, type: "triangle", gain: 0.05 });
+        vibrate([25, 20, 25]);
+      } else {
+        beep({ freq: 520, duration: 0.04, type: "sine", gain: 0.05 });
+        vibrate(18);
+      }
+    }, { passive: false });
+
+    arena.appendChild(bug);
+  }
+
+  function scheduleSpawnLoop() {
+    if (!running) return;
+    const cfg = DIFF[diffSel.value] || DIFF.medium;
+    spawnBug();
+    const delay = rand(cfg.spawnMin, cfg.spawnMax);
+    spawnTimer = setTimeout(scheduleSpawnLoop, delay);
+  }
+
+  function startGame() {
+    running = true;
+    score = 0;
+    timeLeft = 30;
+    lives = 3;
+    missed = 0;
+
+    updateHUD();
+    hint.style.display = "none";
+    startBtn.textContent = "Restart";
+    clearArena();
+
+    // Start timers
+    scheduleSpawnLoop();
+
+    tickTimer = setInterval(() => {
+      timeLeft -= 1;
+      updateHUD();
+      if (timeLeft <= 0) endGame("time's up");
+    }, 1000);
+
+    toastMsg("Go!");
+    beep({ freq: 660, duration: 0.06, type: "triangle", gain: 0.05 });
+  }
+
+  // Toggle sound
+  soundBtn.addEventListener("click", () => {
+    audioOn = !audioOn;
+    soundBtn.textContent = "Sound: " + (audioOn ? "On" : "Off");
+    if (!audioOn) toastMsg("Sound off 🔇");
+    else { toastMsg("Sound on 🔊"); beep({ freq: 660, duration: 0.05, type: "sine", gain: 0.05 }); }
+  });
+
+  // Difficulty change note
+  diffSel.addEventListener("change", () => {
+    const label = diffSel.value[0].toUpperCase() + diffSel.value.slice(1);
+    toastMsg("Difficulty: " + label);
+    beep({ freq: 420, duration: 0.04, type: "sine", gain: 0.04 });
+  });
+
+  startBtn.addEventListener("click", startGame);
+
+  // Prevent double-tap zoom-ish behaviors on some browsers
+  let lastTouch = 0;
+  document.addEventListener("touchend", (e) => {
+    const now = Date.now();
+    if (now - lastTouch <= 300) e.preventDefault();
+    lastTouch = now;
+  }, { passive: false });
+
+  // Also block pinch zoom inside arena only (still allows overall page behavior)
+  arena.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
+})();
+</script>
+</body>
+</html>
